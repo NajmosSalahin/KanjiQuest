@@ -121,7 +121,7 @@ export function StrokeOrderPlayer({ character, strokes }) {
           <button
             type="button"
             onClick={toggleSpeed}
-            aria-label="Toggle animation speed"
+            aria-label="Toggle animation speed, 1× / 0.5×"
             className={cn(
               'rounded-control border bg-surface px-2 py-[3px] font-mono text-xs transition-colors duration-fast ease-out',
               speed === '0.5'

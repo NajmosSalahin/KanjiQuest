@@ -389,4 +389,42 @@ describe('Dashboard (§7.1)', () => {
     const meRow = screen.getByText('Rina Kobayashi').closest('li');
     expect(meRow.className).toContain('bg-subtle');
   });
+
+  it('shows a retryable garden error instead of the empty state when the profile fails', async () => {
+    const user = userEvent.setup();
+    const base = api.getMockImplementation();
+    let fail = true;
+    api.mockImplementation(async (path, options) => {
+      if (path === '/gamification/profile' && fail) {
+        fail = false;
+        throw new Error('offline');
+      }
+      return base(path, options);
+    });
+    renderDashboard();
+
+    expect(await screen.findByText('Your garden could not be loaded')).toBeTruthy();
+    expect(screen.queryByText('Your garden is empty')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('due now')).toBeTruthy();
+  });
+
+  it('keeps the due-review card honest when that request fails', async () => {
+    const user = userEvent.setup();
+    const base = api.getMockImplementation();
+    let fail = true;
+    api.mockImplementation(async (path, options) => {
+      if (path.startsWith('/progress/due') && fail) {
+        fail = false;
+        throw new Error('offline');
+      }
+      return base(path, options);
+    });
+    renderDashboard();
+
+    expect(await screen.findByText('Due reviews are unavailable right now.')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('due now')).toBeTruthy();
+  });
 });

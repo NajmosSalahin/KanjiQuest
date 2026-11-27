@@ -159,7 +159,8 @@ describe('Review session (§7.2) — card flow', () => {
     expect(await screen.findByText('Card 2 of 2')).toBeDefined();
 
     // Undo banner bottom-left with the previous rating (§7.2)
-    expect(screen.getByText(/Rated/)).toBeDefined();
+    expect(screen.getAllByText(/Rated/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Rated Good.')).toBeDefined();
     expect(screen.getByText('Good')).toBeDefined();
     expect(screen.getByRole('button', { name: 'Undo' })).toBeDefined();
 

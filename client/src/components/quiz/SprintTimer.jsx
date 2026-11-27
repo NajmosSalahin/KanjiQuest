@@ -33,9 +33,11 @@ export function SprintTimer({ remainingMs = FULL_MS, flash = null }) {
       <div
         className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-line-subtle"
         role="progressbar"
+        aria-label="Sprint time remaining"
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(percent)}
+        aria-valuetext={`${seconds} seconds remaining`}
       >
         <div
           className={cn(

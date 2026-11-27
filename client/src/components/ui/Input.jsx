@@ -32,7 +32,11 @@ export const Input = forwardRef(function Input(
         {...props}
       />
       {error ? (
-        <p id={`${inputId}-error`} className="flex items-center gap-1.5 text-xs text-crimson">
+        <p
+          id={`${inputId}-error`}
+          role="alert"
+          className="flex items-center gap-1.5 text-xs text-crimson"
+        >
           <AlertCircle size={14} aria-hidden="true" />
           {error}
         </p>

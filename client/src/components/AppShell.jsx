@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
@@ -23,6 +23,7 @@ import { useAuth } from '../stores/auth.js';
 import { usePWA } from '../stores/pwa.js';
 import { useToast } from './ui/Toast.jsx';
 import { cn } from '../lib/cn.js';
+import { useMenuKeyboard } from '../lib/useMenuKeyboard.js';
 
 /** Global chrome — prompt.md §7 "Global chrome" + the approved mockups. */
 
@@ -57,34 +58,21 @@ function Wordmark() {
   return (
     <span className="flex items-baseline gap-2">
       <span className="font-display text-[20px] font-semibold text-ink-primary">Kanji Garden</span>
-      <span className="font-jp-serif text-xs text-ink-muted">植物</span>
+      <span className="font-jp-serif text-xs text-ink-muted" lang="ja" aria-hidden="true">
+        植物
+      </span>
     </span>
   );
 }
 
 function ProfileMenu() {
   const [open, setOpen] = useState(false);
-  const ref = useRef(null);
   const navigate = useNavigate();
   const user = useAuth((s) => s.user);
   const gamification = useAuth((s) => s.gamification);
   const logout = useAuth((s) => s.logout);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const onPointerDown = (event) => {
-      if (!ref.current?.contains(event.target)) setOpen(false);
-    };
-    const onKeyDown = (event) => {
-      if (event.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
+  const closeMenu = useCallback(() => setOpen(false), []);
+  const { triggerRef, menuRef } = useMenuKeyboard({ open, onClose: closeMenu });
 
   async function onSignOut() {
     setOpen(false);
@@ -93,15 +81,21 @@ function ProfileMenu() {
   }
 
   return (
-    <div ref={ref} className="relative">
+    <div className="relative">
       <button
+        ref={triggerRef}
+        id="profile-menu-button"
         type="button"
-        aria-label="Profile menu"
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-controls="profile-menu"
         onClick={() => setOpen((value) => !value)}
         className="rounded-full"
       >
+        {/* The avatar initials are visible, so they must stay inside the
+            accessible name (WCAG 2.5.3). The hidden prefix keeps the control
+            purpose first in the announcement. */}
+        <span className="sr-only">Profile menu</span>
         <Avatar
           size={32}
           name={user?.displayName}
@@ -119,7 +113,10 @@ function ProfileMenu() {
       </button>
       {open ? (
         <div
+          ref={menuRef}
+          id="profile-menu"
           role="menu"
+          aria-labelledby="profile-menu-button"
           className="absolute right-0 top-full z-50 mt-2 w-44 rounded-card border border-line-subtle bg-surface py-1 shadow-md"
         >
           <button
@@ -217,6 +214,12 @@ export function AppShell() {
   const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
   const offlineReady = usePWA((s) => s.offlineReady);
   const { push } = useToast();
+  const closeMobileMenu = useCallback(() => setMenuOpen(false), []);
+  const { triggerRef: mobileTriggerRef, menuRef: mobileMenuRef } = useMenuKeyboard({
+    open: menuOpen,
+    onClose: closeMobileMenu,
+    itemSelector: 'a, button',
+  });
 
   useGlobalShortcuts({ enabled: !shortcutsOpen, onOpenHelp: openShortcuts });
   useOfflineSync();
@@ -231,8 +234,9 @@ export function AppShell() {
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 border-b border-line-subtle bg-canvas">
         <div className="relative mx-auto flex h-14 max-w-app items-center justify-between gap-6 px-4 md:h-16 md:justify-start md:px-6 lg:px-8">
-          <Link to="/" aria-label="Kanji Garden home">
+          <Link to="/">
             <Wordmark />
+            <span className="sr-only"> home</span>
           </Link>
 
           <nav aria-label="Sections" className="hidden flex-1 justify-center gap-7 md:flex">
@@ -263,9 +267,12 @@ export function AppShell() {
             </button>
             <ProfileMenu />
             <button
+              ref={mobileTriggerRef}
+              id="mobile-menu-button"
               type="button"
               aria-label={menuOpen ? 'Close menu' : 'Open menu'}
               aria-expanded={menuOpen}
+              aria-controls="mobile-menu"
               onClick={() => setMenuOpen((value) => !value)}
               className="rounded-control p-1 text-ink-primary md:hidden"
             >
@@ -278,7 +285,11 @@ export function AppShell() {
           </div>
 
           {menuOpen ? (
-            <div className="absolute right-4 top-full z-50 mt-2 w-52 rounded-card border border-line-subtle bg-surface py-1 shadow-md md:hidden">
+            <div
+              ref={mobileMenuRef}
+              id="mobile-menu"
+              className="absolute right-4 top-full z-50 mt-2 w-52 rounded-card border border-line-subtle bg-surface py-1 shadow-md md:hidden"
+            >
               {NAV_LINKS.map(({ to, label }) => (
                 <NavLink
                   key={to}

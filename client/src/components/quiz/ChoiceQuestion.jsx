@@ -41,12 +41,12 @@ export function ChoiceQuestion({
         {question.character}
       </div>
 
-      <p
+      <h2
         id="quiz-question"
         className="mt-5 text-center text-sm uppercase tracking-[0.12em] text-ink-secondary"
       >
         {question.question}
-      </p>
+      </h2>
 
       <div className="mt-5 space-y-2" role="group" aria-label={readAloud}>
         {question.options.map((option, index) => {

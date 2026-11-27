@@ -89,4 +89,25 @@ describe('DrawingQuestion (§7.6)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Continue' }));
   });
+
+  it('supports a keyboard-only drawing path', async () => {
+    const user = userEvent.setup();
+    const { props } = setup();
+
+    const canvas = screen.getByRole('application', { name: /Drawing canvas/ });
+    expect(canvas.getAttribute('aria-describedby')).toBe('drawing-keyboard-help');
+    expect(canvas.tabIndex).toBe(0);
+
+    canvas.focus();
+    await user.keyboard('{Enter}{ArrowRight}{ArrowDown}{Enter}');
+
+    expect(props.onStrokesChange).toHaveBeenCalledTimes(1);
+    expect(props.onStrokesChange).toHaveBeenCalledWith([
+      [
+        { x: 150, y: 150 },
+        { x: 160, y: 150 },
+        { x: 160, y: 160 },
+      ],
+    ]);
+  });
 });

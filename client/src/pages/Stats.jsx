@@ -13,6 +13,7 @@ import {
 } from 'recharts';
 import { api } from '../lib/api.js';
 import { cn } from '../lib/cn.js';
+import { ChartDataTable, ChartFigure } from '../components/ui/ChartFigure.jsx';
 import { Skeleton } from '../components/ui/Skeleton.jsx';
 import { EmptyState } from '../components/ui/EmptyState.jsx';
 
@@ -64,7 +65,9 @@ function Heatmap({ data = [] }) {
     for (let i = 0; i < cells.length; i += 7) result.push(cells.slice(i, i + 7));
     const monthLabels = [];
     let lastMonth = '';
-    for (const week of result) {
+    let lastLabelIndex = -3;
+    for (let index = 0; index < result.length; index += 1) {
+      const week = result[index];
       const day = week.find(Boolean);
       if (!day) {
         monthLabels.push('');
@@ -72,7 +75,14 @@ function Heatmap({ data = [] }) {
       }
       const month = parseDate(day.date).getUTCMonth();
       if (MONTHS[month] !== lastMonth) {
-        monthLabels.push(MONTHS[month]);
+        // 12px week columns cannot fit adjacent month names; only label a
+        // month once it is at least three weeks clear of the previous label.
+        if (index - lastLabelIndex >= 3) {
+          monthLabels.push(MONTHS[month]);
+          lastLabelIndex = index;
+        } else {
+          monthLabels.push('');
+        }
         lastMonth = MONTHS[month];
       } else {
         monthLabels.push('');
@@ -87,70 +97,98 @@ function Heatmap({ data = [] }) {
     return Math.min(4, Math.max(1, Math.ceil((reviews / max) * 4)));
   };
 
+  const totalReviews = data.reduce((sum, day) => sum + (day.reviews ?? 0), 0);
+  const busiest = data.reduce(
+    (best, day) => ((day.reviews ?? 0) > (best?.reviews ?? 0) ? day : best),
+    null
+  );
+  const summary =
+    totalReviews === 0
+      ? 'No reviews in the last year yet.'
+      : `${totalReviews} reviews in the last year. Busiest day ${longDate(
+          busiest.date
+        )} with ${busiest.reviews} reviews.`;
+  const tableRows = data
+    .filter((day) => (day.reviews ?? 0) > 0)
+    .map((day) => [longDate(day.date), day.reviews]);
+
   return (
-    <div className="overflow-x-auto pb-1">
-      <div className="min-w-[720px]">
-        <div
-          className="ml-6 grid gap-[2px] font-mono text-[10px] text-ink-muted"
-          style={{ gridTemplateColumns: `repeat(${weeks.length}, 12px)` }}
-          aria-hidden="true"
-        >
-          {labels.map((label, i) => (
-            <span key={i} className="h-4 overflow-visible whitespace-nowrap">
-              {label}
-            </span>
-          ))}
-        </div>
-        <div className="mt-1 flex gap-2">
+    <div>
+      <div
+        className="overflow-x-auto pb-1"
+        role="region"
+        aria-label="Review heatmap (scrolls horizontally on narrow screens)"
+        tabIndex={0}
+      >
+        <div className="min-w-[720px]">
           <div
-            className="grid gap-[2px] pt-0 font-mono text-[10px] leading-[12px] text-ink-muted"
-            style={{ gridTemplateRows: 'repeat(7, 12px)' }}
+            className="ml-6 grid gap-[2px] font-mono text-[10px] text-ink-muted"
+            style={{ gridTemplateColumns: `repeat(${weeks.length}, 12px)` }}
             aria-hidden="true"
           >
-            {WEEKDAYS.map((day, i) => (
-              <span key={i} className="w-4 text-center">
-                {day}
+            {labels.map((label, i) => (
+              <span key={i} className="h-4 overflow-visible whitespace-nowrap">
+                {label}
               </span>
             ))}
           </div>
-          <div
-            className="grid grid-flow-col gap-[2px]"
-            style={{ gridTemplateRows: 'repeat(7, 12px)', gridAutoColumns: '12px' }}
-            role="img"
-            aria-label="Review heatmap for the last 365 days"
-          >
-            {weeks.flatMap((week, weekIndex) =>
-              WEEKDAYS.map((_, dayIndex) => {
-                const day = week[dayIndex];
-                if (!day) return <span key={`${weekIndex}-${dayIndex}`} className="h-3 w-3" />;
-                const level = levelFor(day.reviews);
-                return (
-                  <span
-                    key={day.date}
-                    className="h-3 w-3 rounded-[3px]"
-                    style={{ backgroundColor: matchaShade(level) }}
-                    title={`${longDate(day.date)} · ${day.reviews} review${
-                      day.reviews === 1 ? '' : 's'
-                    }`}
-                  />
-                );
-              })
-            )}
+          <div className="mt-1 flex gap-2">
+            <div
+              className="grid gap-[2px] pt-0 font-mono text-[10px] leading-[12px] text-ink-muted"
+              style={{ gridTemplateRows: 'repeat(7, 12px)' }}
+              aria-hidden="true"
+            >
+              {WEEKDAYS.map((day, i) => (
+                <span key={i} className="w-4 text-center">
+                  {day}
+                </span>
+              ))}
+            </div>
+            <div
+              className="grid grid-flow-col gap-[2px]"
+              style={{ gridTemplateRows: 'repeat(7, 12px)', gridAutoColumns: '12px' }}
+              role="img"
+              aria-label={summary}
+            >
+              {weeks.flatMap((week, weekIndex) =>
+                WEEKDAYS.map((_, dayIndex) => {
+                  const day = week[dayIndex];
+                  if (!day) return <span key={`${weekIndex}-${dayIndex}`} className="h-3 w-3" />;
+                  const level = levelFor(day.reviews);
+                  return (
+                    <span
+                      key={day.date}
+                      className="h-3 w-3 rounded-[3px]"
+                      style={{ backgroundColor: matchaShade(level) }}
+                      title={`${longDate(day.date)} · ${day.reviews} review${
+                        day.reviews === 1 ? '' : 's'
+                      }`}
+                    />
+                  );
+                })
+              )}
+            </div>
+          </div>
+          <div className="mt-3 flex items-center justify-end gap-1.5 font-mono text-[10px] text-ink-muted">
+            <span>Less</span>
+            {[0, 1, 2, 3, 4].map((level) => (
+              <span
+                key={level}
+                className="h-3 w-3 rounded-[3px]"
+                style={{ backgroundColor: matchaShade(level) }}
+                aria-hidden="true"
+              />
+            ))}
+            <span>More</span>
           </div>
         </div>
-        <div className="mt-3 flex items-center justify-end gap-1.5 font-mono text-[10px] text-ink-muted">
-          <span>Less</span>
-          {[0, 1, 2, 3, 4].map((level) => (
-            <span
-              key={level}
-              className="h-3 w-3 rounded-[3px]"
-              style={{ backgroundColor: matchaShade(level) }}
-              aria-hidden="true"
-            />
-          ))}
-          <span>More</span>
-        </div>
       </div>
+      <ChartDataTable
+        label="Daily review counts for the last year"
+        columns={['Date', 'Reviews']}
+        rows={tableRows}
+        summary={totalReviews > 0 ? `${totalReviews} total reviews.` : undefined}
+      />
     </div>
   );
 }
@@ -181,95 +219,144 @@ function AccuracyChart({ points = [] }) {
   const hasData = points.some((point) => point.total > 0);
   if (!hasData) return <ChartEmpty>No reviews in the last 30 days.</ChartEmpty>;
   const data = points.map((point) => ({ ...point, accuracy: point.rate }));
+  const active = data.filter((point) => point.total > 0);
+  const average = active.length
+    ? Math.round(active.reduce((sum, point) => sum + point.rate, 0) / active.length)
+    : null;
+  const tableRows = active.map((point) => [longDate(point.date), `${point.rate}%`, point.total]);
   return (
-    <div className="h-[220px] w-full">
-      <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-          <CartesianGrid stroke="var(--border-subtle)" vertical={false} />
-          <XAxis
-            dataKey="date"
-            tickFormatter={shortDate}
-            interval={6}
-            tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
-            axisLine={{ stroke: 'var(--border-subtle)' }}
-            tickLine={false}
-          />
-          <YAxis
-            domain={[0, 100]}
-            tickFormatter={(value) => `${value}%`}
-            tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
-            axisLine={false}
-            tickLine={false}
-          />
-          <Tooltip
-            contentStyle={{
-              background: 'var(--bg-surface)',
-              border: '1px solid var(--border-subtle)',
-              borderRadius: 6,
-              color: 'var(--ink-primary)',
-              fontSize: 12,
-            }}
-            labelFormatter={longDate}
-            formatter={(value) => [`${value}%`, 'Accuracy']}
-          />
-          <Line
-            type="monotone"
-            dataKey="accuracy"
-            stroke="var(--success-matcha)"
-            strokeWidth={2}
-            dot={{ r: 3, fill: 'var(--success-matcha)', strokeWidth: 0 }}
-            activeDot={{ r: 4 }}
-            connectNulls={false}
-          />
-        </LineChart>
-      </ResponsiveContainer>
-    </div>
+    <ChartFigure
+      caption="Daily review accuracy over the last 30 days"
+      summary={
+        average == null
+          ? undefined
+          : `${active.length} active day${active.length === 1 ? '' : 's'}, average accuracy ${average}%.`
+      }
+      table={{
+        label: 'Daily review accuracy for the last 30 days',
+        columns: ['Date', 'Accuracy', 'Reviews'],
+        rows: tableRows,
+      }}
+    >
+      <div className="h-[220px] w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart
+            accessibilityLayer={false}
+            data={data}
+            margin={{ top: 8, right: 20, left: -20, bottom: 0 }}
+          >
+            <CartesianGrid stroke="var(--border-subtle)" vertical={false} />
+            <XAxis
+              dataKey="date"
+              tickFormatter={shortDate}
+              interval={6}
+              tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
+              axisLine={{ stroke: 'var(--border-subtle)' }}
+              tickLine={false}
+            />
+            <YAxis
+              domain={[0, 100]}
+              tickFormatter={(value) => `${value}%`}
+              tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
+              axisLine={false}
+              tickLine={false}
+            />
+            <Tooltip
+              contentStyle={{
+                background: 'var(--bg-surface)',
+                border: '1px solid var(--border-subtle)',
+                borderRadius: 6,
+                color: 'var(--ink-primary)',
+                fontSize: 12,
+              }}
+              labelFormatter={longDate}
+              formatter={(value) => [`${value}%`, 'Accuracy']}
+            />
+            <Line
+              type="monotone"
+              dataKey="accuracy"
+              stroke="var(--success-matcha)"
+              strokeWidth={2}
+              dot={{ r: 3, fill: 'var(--success-matcha)', strokeWidth: 0 }}
+              activeDot={{ r: 4 }}
+              connectNulls={false}
+            />
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+    </ChartFigure>
   );
 }
 
 function ForecastChart({ points = [] }) {
   const hasData = points.some((point) => point.count > 0);
   if (!hasData) return <ChartEmpty>No reviews are scheduled in the next 30 days.</ChartEmpty>;
+  const totalDue = points.reduce((sum, point) => sum + (point.count ?? 0), 0);
+  const tableRows = points
+    .filter((point) => (point.count ?? 0) > 0)
+    .map((point) => [longDate(point.date), point.count]);
   return (
-    <div className="h-[220px] w-full">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={points} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-          <CartesianGrid stroke="var(--border-subtle)" vertical={false} />
-          <XAxis
-            dataKey="date"
-            tickFormatter={shortDate}
-            interval={6}
-            tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
-            axisLine={{ stroke: 'var(--border-subtle)' }}
-            tickLine={false}
-          />
-          <YAxis
-            allowDecimals={false}
-            tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
-            axisLine={false}
-            tickLine={false}
-          />
-          <Tooltip
-            contentStyle={{
-              background: 'var(--bg-surface)',
-              border: '1px solid var(--border-subtle)',
-              borderRadius: 6,
-              color: 'var(--ink-primary)',
-              fontSize: 12,
-            }}
-            labelFormatter={longDate}
-            formatter={(value) => [value, 'Due reviews']}
-          />
-          <Bar dataKey="count" fill="var(--accent-indigo)" radius={[3, 3, 0, 0]} />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
+    <ChartFigure
+      caption="Reviews due over the next 30 days"
+      summary={`${totalDue} review${totalDue === 1 ? '' : 's'} scheduled in the next 30 days.`}
+      table={{
+        label: 'Reviews due by day for the next 30 days',
+        columns: ['Date', 'Due reviews'],
+        rows: tableRows,
+      }}
+    >
+      <div className="h-[220px] w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart
+            accessibilityLayer={false}
+            data={points}
+            margin={{ top: 8, right: 20, left: -20, bottom: 0 }}
+          >
+            <CartesianGrid stroke="var(--border-subtle)" vertical={false} />
+            <XAxis
+              dataKey="date"
+              tickFormatter={shortDate}
+              interval={6}
+              tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
+              axisLine={{ stroke: 'var(--border-subtle)' }}
+              tickLine={false}
+            />
+            <YAxis
+              allowDecimals={false}
+              tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
+              axisLine={false}
+              tickLine={false}
+            />
+            <Tooltip
+              contentStyle={{
+                background: 'var(--bg-surface)',
+                border: '1px solid var(--border-subtle)',
+                borderRadius: 6,
+                color: 'var(--ink-primary)',
+                fontSize: 12,
+              }}
+              labelFormatter={longDate}
+              formatter={(value) => [value, 'Due reviews']}
+            />
+            <Bar dataKey="count" fill="var(--accent-indigo)" radius={[3, 3, 0, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </ChartFigure>
   );
 }
 
 function JlptBars({ levels = [] }) {
   const total = levels.reduce((sum, row) => sum + (row.total ?? 0), 0);
   if (!total) return <ChartEmpty>No N5–N3 kanji are loaded yet.</ChartEmpty>;
+  const tableRows = levels.map((row) => [
+    `N${row.level}`,
+    row.mastered,
+    row.review,
+    row.learning,
+    row.new,
+    `${row.percentages.mastered}%`,
+  ]);
   return (
     <div className="space-y-4">
       {levels.map((row) => (
@@ -329,6 +416,11 @@ function JlptBars({ levels = [] }) {
           </span>
         ))}
       </div>
+      <ChartDataTable
+        label="JLPT deck progress by level"
+        columns={['Level', 'Mastered', 'Review', 'Learning', 'New', '% mastered']}
+        rows={tableRows}
+      />
     </div>
   );
 }
@@ -375,7 +467,9 @@ export default function Stats() {
   if (query.isError) {
     return (
       <div className="mx-auto w-full max-w-[960px]">
+        <h1 className="font-display text-3xl font-semibold text-ink-primary">Statistics</h1>
         <EmptyState
+          className="mt-4"
           headline="Statistics could not be loaded."
           description="We couldn't reach your review history. Check your connection and try again."
           action={{ label: 'Retry', onClick: () => query.refetch() }}

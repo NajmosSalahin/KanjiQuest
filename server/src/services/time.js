@@ -45,3 +45,44 @@ export function localTime(date, timeZone = 'UTC') {
     hour12: false,
   }).format(date);
 }
+
+/** Offset of `timeZone` from UTC at `date`, in milliseconds. */
+function zoneOffsetMs(date, timeZone) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+    .formatToParts(date)
+    .reduce((acc, part) => {
+      if (part.type !== 'literal') acc[part.type] = Number(part.value);
+      return acc;
+    }, {});
+  const asUtc = Date.UTC(
+    parts.year,
+    parts.month - 1,
+    parts.day,
+    parts.hour,
+    parts.minute,
+    parts.second
+  );
+  return asUtc - date.getTime();
+}
+
+/**
+ * UTC instant of the next local midnight in `timeZone`. Used for the quest
+ * reset countdown so the browser's clock zone never leaks into the payload.
+ * The offset is resolved twice to stay correct across DST transitions.
+ */
+export function nextLocalMidnight(date = new Date(), timeZone = 'UTC') {
+  const day = addDays(localDay(date, timeZone), 1);
+  const [year, month, dayOfMonth] = day.split('-').map(Number);
+  const utcMidnight = Date.UTC(year, month - 1, dayOfMonth);
+  const first = new Date(utcMidnight - zoneOffsetMs(new Date(utcMidnight), timeZone));
+  return new Date(utcMidnight - zoneOffsetMs(first, timeZone));
+}

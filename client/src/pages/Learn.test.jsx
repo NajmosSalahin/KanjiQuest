@@ -8,6 +8,7 @@ vi.mock('../lib/api.js', () => ({ api: vi.fn() }));
 // jsdom has no layout/ResizeObserver; virtualization isn't under test here.
 vi.mock('@tanstack/react-virtual', () => ({
   useVirtualizer: () => ({ getVirtualItems: () => [], getTotalSize: () => 0 }),
+  useWindowVirtualizer: () => ({ getVirtualItems: () => [], getTotalSize: () => 0 }),
 }));
 
 import { api } from '../lib/api.js';
@@ -205,6 +206,8 @@ describe('Learn browser (§7.3)', () => {
     renderLearn();
     const cell = await screen.findByRole('link', { name: /日/ });
     expect(cell.getAttribute('href')).toContain('/kanji/');
+    // The visible JLPT badge stays inside the accessible name (WCAG 2.5.3).
+    expect(screen.getByRole('link', { name: /N5.*日.*day/ })).toBeDefined();
   });
 
   it('summarizes long meaning lists at whole-word boundaries', async () => {

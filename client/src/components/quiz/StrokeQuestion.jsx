@@ -21,12 +21,12 @@ export function StrokeQuestion({
 
   return (
     <section aria-labelledby="quiz-question" data-testid="quiz-stroke">
-      <p
+      <h2
         id="quiz-question"
         className="text-center text-sm uppercase tracking-[0.12em] text-ink-secondary"
       >
         {question.question}
-      </p>
+      </h2>
 
       <div
         className={cn('mt-4 flex justify-center', wrongStrokeId && 'quiz-shake')}

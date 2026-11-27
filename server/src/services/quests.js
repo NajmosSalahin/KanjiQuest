@@ -17,7 +17,7 @@ import { ensureGamificationProfile } from '../models/GamificationProfile.js';
 import { QuestDef } from '../models/QuestDef.js';
 import { UserQuest } from '../models/UserQuest.js';
 import { evaluateAchievements } from './achievements.js';
-import { localDay, localHour } from './time.js';
+import { localDay, localHour, nextLocalMidnight } from './time.js';
 import { computeLevel } from './xp.js';
 import { addWeeklyXP } from './weekly.js';
 
@@ -506,6 +506,8 @@ export async function getTodayQuests(userId, tz = 'UTC', now = new Date()) {
   const quests = rows.map(publicQuest);
   return {
     date: rows[0]?.date ?? localDay(now, tz),
+    timezone: tz,
+    resetsAt: nextLocalMidnight(now, tz).toISOString(),
     quests,
     allDone: quests.length === 3 && quests.every((q) => q.completed),
     sweepAwarded: rows.some((row) => row.sweepAwarded),

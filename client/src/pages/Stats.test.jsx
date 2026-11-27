@@ -118,21 +118,31 @@ describe('Statistics (§7.7)', () => {
     const { container } = renderStats();
     await screen.findByRole('heading', { name: 'Review heatmap' });
 
-    expect(screen.getByLabelText('Review heatmap for the last 365 days')).toBeTruthy();
+    expect(screen.getByRole('img', { name: /12 reviews in the last year/ })).toBeTruthy();
     expect(container.querySelectorAll('[title*="review"]')).toHaveLength(365);
-    expect(screen.getByText('20%')).toBeTruthy();
+    expect(screen.getAllByText('20%').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('20 mastered · 20 review · 20 learning · 40 new')).toBeTruthy();
-    expect(screen.getByText('N5')).toBeTruthy();
-    expect(screen.getByText('N4')).toBeTruthy();
-    expect(screen.getByText('N3')).toBeTruthy();
+    expect(screen.getAllByText('N5').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('N4').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('N3').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('offers collapsed data tables for every visualisation', async () => {
+    const { container } = renderStats();
+    await screen.findByRole('heading', { name: 'Review heatmap' });
+
+    const tables = container.querySelectorAll('details');
+    expect(tables).toHaveLength(4);
+    for (const table of tables) expect(table.hasAttribute('open')).toBe(false);
+    expect(screen.getAllByText('View data table')).toHaveLength(4);
   });
 
   it('lists best and worst eligible days with accuracy', async () => {
     renderStats();
     await screen.findByText('Best days');
 
-    expect(screen.getByText('80%')).toBeTruthy();
-    expect(screen.getByText('25%')).toBeTruthy();
+    expect(screen.getAllByText('80%').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('25%').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('10 reviews').length).toBeGreaterThan(0);
     expect(screen.getByText('12 reviews')).toBeTruthy();
   });

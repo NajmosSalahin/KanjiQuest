@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { useVirtualizer } from '@tanstack/react-virtual';
+import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { Search } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { cn } from '../lib/cn.js';
 import { EmptyState } from '../components/ui/EmptyState.jsx';
+import { ErrorState } from '../components/ui/ErrorState.jsx';
 import { Skeleton } from '../components/ui/Skeleton.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { Select } from '../components/ui/Select.jsx';
@@ -109,16 +110,12 @@ function KanjiCell({ item, style }) {
       to={`/kanji/${encodeURIComponent(item.character)}`}
       style={style}
       title={label}
-      aria-label={label}
       className={cn(
         'group relative flex h-36 flex-col items-center justify-center rounded-card border border-line-subtle bg-surface px-3 py-3 text-center',
         'transition duration-fast ease-out hover:border-line-strong hover:shadow-sm'
       )}
     >
-      <span
-        aria-hidden="true"
-        className="absolute inset-x-2.5 top-2 flex items-center justify-between"
-      >
+      <span className="absolute inset-x-2.5 top-2 flex items-center justify-between">
         <span className="font-mono text-[10px] leading-none text-ink-muted">
           {item.jlptLevel ? `N${item.jlptLevel}` : null}
         </span>
@@ -256,7 +253,20 @@ export default function Learn() {
     setStatus('all');
   };
 
-  const showEmpty = !listQuery.isLoading && items.length === 0;
+  const showEmpty = listQuery.isSuccess && items.length === 0;
+
+  function onTabKeyDown(event, index) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    let next = index;
+    if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = JLPT_TABS.length - 1;
+    else if (event.key === 'ArrowLeft') next = (index - 1 + JLPT_TABS.length) % JLPT_TABS.length;
+    else next = (index + 1) % JLPT_TABS.length;
+    const value = JLPT_TABS[next].value;
+    setTab(value);
+    document.getElementById(`learn-tab-${value}`)?.focus();
+  }
 
   return (
     <div>
@@ -287,13 +297,17 @@ export default function Learn() {
         aria-label="JLPT level"
         className="mt-6 flex gap-5 border-b border-line-subtle"
       >
-        {JLPT_TABS.map(({ value, label }) => (
+        {JLPT_TABS.map(({ value, label }, index) => (
           <button
             key={value}
+            id={`learn-tab-${value}`}
             type="button"
             role="tab"
             aria-selected={tab === value}
+            aria-controls="learn-panel"
+            tabIndex={tab === value ? 0 : -1}
             onClick={() => setTab(value)}
+            onKeyDown={(event) => onTabKeyDown(event, index)}
             className={cn(
               '-mb-px border-b-2 pb-2 text-sm font-medium transition-colors duration-fast ease-out',
               tab === value
@@ -360,13 +374,21 @@ export default function Learn() {
       </div>
 
       {/* Grid / results */}
-      <div className="mt-6">
+      <div id="learn-panel" role="tabpanel" aria-labelledby={`learn-tab-${tab}`} className="mt-6">
         {listQuery.isLoading ? (
           <div className="grid grid-cols-3 gap-4 md:grid-cols-4 lg:grid-cols-6">
             {Array.from({ length: 12 }).map((_, index) => (
               <Skeleton key={index} className="h-36 rounded-card" />
             ))}
           </div>
+        ) : null}
+
+        {listQuery.isError && items.length === 0 ? (
+          <ErrorState
+            headline="Kanji could not be loaded"
+            description="We couldn't reach the kanji list. Check your connection and try again."
+            onRetry={() => listQuery.refetch()}
+          />
         ) : null}
 
         {showEmpty ? (
@@ -378,13 +400,29 @@ export default function Learn() {
           />
         ) : null}
 
+        {listQuery.isError && items.length > 0 ? (
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-control bg-subtle px-3 py-2">
+            <p className="text-sm text-ink-secondary">This list may be out of date.</p>
+            <Button size="md" variant="ghost" onClick={() => listQuery.refetch()}>
+              Retry
+            </Button>
+          </div>
+        ) : null}
+
         {!showEmpty && items.length > 0 ? (
           <VirtualizedGridOrPlain columns={columns} items={items} />
         ) : null}
       </div>
 
       {/* Server-side pagination — 50 per page + Load more (§7.3) */}
-      {listQuery.hasNextPage && !showEmpty ? (
+      {listQuery.isFetchNextPageError ? (
+        <div className="mt-6 flex items-center justify-center gap-3 rounded-control bg-subtle px-3 py-2">
+          <p className="text-sm text-ink-secondary">Couldn&apos;t load more kanji.</p>
+          <Button variant="ghost" size="md" onClick={() => listQuery.fetchNextPage()}>
+            Try again
+          </Button>
+        </div>
+      ) : listQuery.hasNextPage && !showEmpty ? (
         <div className="mt-6 flex justify-center">
           <Button
             variant="outline"
@@ -399,17 +437,30 @@ export default function Learn() {
   );
 }
 
-/** Plain CSS grid under 200 items; @tanstack/react-virtual rows above (§7.3). */
+/** Plain CSS grid under 200 items; window-virtualized rows above (§7.3). */
 function VirtualizedGridOrPlain({ columns, items }) {
   const parentRef = useRef(null);
   const virtualized = items.length > 200;
   const rowCount = Math.ceil(items.length / columns);
+  const [scrollMargin, setScrollMargin] = useState(0);
 
-  const virtualizer = useVirtualizer({
+  useEffect(() => {
+    if (!virtualized) return undefined;
+    const measure = () => {
+      const element = parentRef.current;
+      if (!element) return;
+      setScrollMargin(element.getBoundingClientRect().top + window.scrollY);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [virtualized, items.length, columns]);
+
+  const virtualizer = useWindowVirtualizer({
     count: virtualized ? rowCount : 0,
-    getScrollElement: () => parentRef.current,
     estimateSize: () => ROW_H,
     overscan: 4,
+    scrollMargin,
     enabled: virtualized,
   });
 
@@ -432,7 +483,10 @@ function VirtualizedGridOrPlain({ columns, items }) {
           <div
             key={virtualRow.key}
             className="absolute left-0 grid w-full grid-cols-3 gap-4 md:grid-cols-4 lg:grid-cols-6"
-            style={{ transform: `translateY(${virtualRow.start}px)`, height: CELL_H }}
+            style={{
+              transform: `translateY(${virtualRow.start - scrollMargin}px)`,
+              height: CELL_H,
+            }}
           >
             {rowItems.map((item) => (
               <KanjiCell key={item.character} item={item} style={{ height: CELL_H }} />

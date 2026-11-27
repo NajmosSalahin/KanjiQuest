@@ -30,6 +30,9 @@
   --text-muted: #645e52; /* 5.5:1 on canvas, 5.0:1 on subtle */
   --text-matcha: #435331; /* 7.9:1 on canvas */
   --text-persimmon: #8d5123; /* 5.9:1 on canvas */
+  --text-vermillion: #a83726; /* 5.5:1 on subtle */
+  --text-vermillion-hover: #8f2d1f;
+  --text-crimson: #a83232; /* 6.2:1 on canvas, 6.7:1 on surface */
 
   /* Text on filled controls. Light-mode accent fills are dark, so white
      passes; dark-mode accents are lighter, so they take the dark ink. */
@@ -75,10 +78,14 @@
   --danger-crimson: #d95a5a;
   --focus-ring: #e05a3f;
 
-  /* Dark text already clears 4.5:1 on the dark surfaces. */
-  --text-muted: var(--ink-muted);
+  /* Dark text variants: §3 fills stay fixed, but small copy must clear 4.5:1
+     on surface (#1f1c17) and subtle (#2a2620). */
+  --text-muted: #9a9486;
   --text-matcha: var(--success-matcha);
   --text-persimmon: var(--warning-persimmon);
+  --text-vermillion: #f06b50;
+  --text-vermillion-hover: #ff8469;
+  --text-crimson: #ea7a70; /* 6.2:1 on surface #1f1c17 */
 
   /* Dark accents are light fills, so both control labels use dark ink. */
   --text-on-accent: #15130f;

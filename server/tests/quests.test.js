@@ -86,6 +86,8 @@ describe('GET /api/v1/quests/today', () => {
     const data = first.body.data;
     expect(data.quests).toHaveLength(3);
     expect(data.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(data.timezone).toBe('UTC');
+    expect(data.resetsAt).toMatch(/T00:00:00\.000Z$/);
     expect(data.sweepReward).toBe(30);
     expect(data.allDone).toBe(false);
     for (const quest of data.quests) {

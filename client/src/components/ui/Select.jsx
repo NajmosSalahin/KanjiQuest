@@ -6,14 +6,17 @@ import { cn } from '../../lib/cn.js';
  * Select — native <select> styled per the design system, always labelled (§12).
  */
 export const Select = forwardRef(function Select(
-  { id, label, options = [], className, placeholder, ...props },
+  { id, label, options = [], className, placeholder, hideLabel = false, ...props },
   ref
 ) {
   const selectId = id ?? props.name;
   return (
     <div className="flex flex-col gap-1.5">
       {label ? (
-        <label htmlFor={selectId} className="text-sm font-medium text-ink-primary">
+        <label
+          htmlFor={selectId}
+          className={hideLabel ? 'sr-only' : 'text-sm font-medium text-ink-primary'}
+        >
           {label}
         </label>
       ) : null}

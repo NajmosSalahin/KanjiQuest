@@ -22,6 +22,7 @@ import { AchievementIcon } from '../components/AchievementIcon.jsx';
 import { Avatar } from '../components/ui/Avatar.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { EmptyState } from '../components/ui/EmptyState.jsx';
+import { ErrorState } from '../components/ui/ErrorState.jsx';
 import { Input } from '../components/ui/Input.jsx';
 import { Modal } from '../components/ui/Modal.jsx';
 import { Select } from '../components/ui/Select.jsx';
@@ -138,11 +139,18 @@ function SettingRow({ label, description, children }) {
   );
 }
 
-function ProgressBar({ current = 0, target = 1 }) {
+function ProgressBar({ current = 0, target = 1, label }) {
   const percent = Math.min(100, Math.max(0, (current / Math.max(1, target)) * 100));
   return (
     <div className="mt-2 flex items-center gap-2">
-      <div className="h-1 flex-1 overflow-hidden rounded-full bg-line-subtle">
+      <div
+        className="h-1 flex-1 overflow-hidden rounded-full bg-line-subtle"
+        role="progressbar"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={target}
+        aria-valuenow={Math.min(current, target)}
+      >
         <div className="h-1 rounded-full bg-indigo" style={{ width: `${percent}%` }} />
       </div>
       <span className="font-mono text-[10px] text-ink-muted">
@@ -161,7 +169,7 @@ function AchievementCard({ achievement, onOpen }) {
       className={cn(
         'flex h-full w-full flex-col rounded-card border border-line-subtle bg-surface p-4 text-left shadow-sm',
         'transition-colors duration-fast ease-out hover:border-line-strong',
-        !achievement.unlocked && 'opacity-40'
+        !achievement.unlocked && 'bg-subtle'
       )}
     >
       <span className={cn(!achievement.unlocked && 'grayscale')}>
@@ -179,7 +187,11 @@ function AchievementCard({ achievement, onOpen }) {
             : 'Locked'}
       </span>
       {!achievement.unlocked && progress ? (
-        <ProgressBar current={progress.current} target={progress.target} />
+        <ProgressBar
+          current={progress.current}
+          target={progress.target}
+          label={`${achievement.name} progress`}
+        />
       ) : null}
     </button>
   );
@@ -254,12 +266,46 @@ export default function Profile() {
 
   const preferencesMutation = useMutation({
     mutationFn: (patch) => api('/users/me/preferences', { method: 'PATCH', body: patch }),
+    onMutate: (patch) => {
+      const previousPreferences = useAuth.getState().user?.preferences ?? {};
+      const previousGoal = useAuth.getState().gamification?.dailyGoalXP;
+      const previousTheme = previousPreferences.theme ?? 'auto';
+
+      mergeUser({ preferences: { ...previousPreferences, ...patch } });
+      if (patch.theme) applyTheme(patch.theme);
+      if (patch.dailyGoalXP !== undefined) {
+        mergeGamification({ dailyGoalXP: patch.dailyGoalXP });
+      }
+
+      return { previousPreferences, previousGoal, previousTheme };
+    },
     onSuccess: (data) => {
       mergeUser({ preferences: data.preferences });
       toast({ message: 'Saved', tone: 'success', duration: 1800 });
       queryClient.invalidateQueries({ queryKey: ['gamification', 'profile'] });
     },
-    onError: (err) => toast({ message: err.message, tone: 'info' }),
+    onError: (err, patch, context) => {
+      // Roll back only the keys that still hold the failed optimistic value,
+      // so a newer successful change is never overwritten.
+      const current = useAuth.getState().user?.preferences ?? {};
+      const restored = { ...current };
+      for (const key of Object.keys(patch)) {
+        if (Object.is(current[key], patch[key])) {
+          restored[key] = context?.previousPreferences?.[key];
+        }
+      }
+      mergeUser({ preferences: restored });
+      if (patch.theme && current.theme === patch.theme) {
+        applyTheme(context?.previousTheme ?? 'auto');
+      }
+      if (
+        patch.dailyGoalXP !== undefined &&
+        useAuth.getState().gamification?.dailyGoalXP === patch.dailyGoalXP
+      ) {
+        mergeGamification({ dailyGoalXP: context?.previousGoal });
+      }
+      toast({ message: err.message, tone: 'info' });
+    },
   });
 
   const avatarMutation = useMutation({
@@ -344,12 +390,6 @@ export default function Profile() {
   }
 
   function updatePreference(patch) {
-    const current = useAuth.getState().user?.preferences ?? {};
-    mergeUser({ preferences: { ...current, ...patch } });
-    if (patch.theme) applyTheme(patch.theme);
-    if (patch.dailyGoalXP !== undefined) {
-      mergeGamification({ dailyGoalXP: patch.dailyGoalXP });
-    }
     preferencesMutation.mutate(patch);
   }
 
@@ -631,6 +671,7 @@ export default function Profile() {
             >
               <Select
                 label="Furigana readings"
+                hideLabel
                 name="furigana"
                 value={
                   user.preferences?.furigana === true
@@ -736,6 +777,13 @@ export default function Profile() {
             <Skeleton className="h-12 rounded-control" />
             <Skeleton className="h-12 rounded-control" />
           </div>
+        ) : inventoryQuery.isError ? (
+          <ErrorState
+            compact
+            headline="Titles could not be loaded"
+            description="We couldn't reach your inventory. Try again in a moment."
+            onRetry={() => inventoryQuery.refetch()}
+          />
         ) : ownedTitles.length === 0 ? (
           <div className="space-y-3">
             <p className="text-sm text-ink-secondary">
@@ -831,6 +879,7 @@ export default function Profile() {
               <ProgressBar
                 current={selectedAchievement.progress.current}
                 target={selectedAchievement.progress.target}
+                label={`${selectedAchievement.name} progress`}
               />
             ) : null}
             <p className="flex items-center gap-3 border-t border-line-subtle pt-3 font-mono text-xs text-ink-muted">

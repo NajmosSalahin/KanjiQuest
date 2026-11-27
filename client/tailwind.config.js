@@ -35,6 +35,11 @@ export default {
         ink: { muted: 'var(--text-muted)' },
         matcha: 'var(--text-matcha)',
         persimmon: 'var(--text-persimmon)',
+        vermillion: {
+          DEFAULT: 'var(--text-vermillion)',
+          hover: 'var(--text-vermillion-hover)',
+        },
+        crimson: 'var(--text-crimson)',
         'on-accent': 'var(--text-on-accent)',
         'on-bright': 'var(--text-on-bright)',
       },

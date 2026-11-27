@@ -65,6 +65,8 @@ gamificationRouter.get('/profile', async (req, res, next) => {
 
     return ok(res, {
       ...gamificationSummary(profile),
+      date: today,
+      timezone: tz,
       level: profile.currentLevel,
       currentStreak: streak, // break-corrected (stored value is lazy until next review)
       title: LEVEL_TITLES[profile.currentLevel - 1],

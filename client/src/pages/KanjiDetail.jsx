@@ -9,6 +9,7 @@ import { Button } from '../components/ui/Button.jsx';
 import { Skeleton } from '../components/ui/Skeleton.jsx';
 import { EmptyState } from '../components/ui/EmptyState.jsx';
 import { StrokeOrderPlayer, FuriganaText } from '../components/StrokeOrderPlayer.jsx';
+import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 
 /** Kanji detail — prompt.md §7.4, matching the approved mockup layout. */
 
@@ -106,6 +107,9 @@ export default function KanjiDetail() {
     queryFn: () => api(`/kanji/${encodeURIComponent(character)}`),
   });
 
+  const kanjiTitle = detailQuery.data?.kanji?.character ?? character;
+  useDocumentTitle(kanjiTitle ? `${kanjiTitle} — Kanji` : 'Kanji details');
+
   async function addToReview() {
     try {
       await api('/progress/add', { method: 'POST', body: { character } });
@@ -170,13 +174,14 @@ export default function KanjiDetail() {
           ← Back to Learn
         </Link>
 
-        <div
+        <h1
           data-testid="big-kanji"
           className="py-12 text-center font-jp-serif text-ink-primary"
           style={{ fontSize: 'var(--text-kanji-2xl)', fontWeight: 400, lineHeight: 1 }}
         >
+          <span className="sr-only">Kanji details for </span>
           {kanji.character}
-        </div>
+        </h1>
 
         <div className="mb-6 flex justify-center gap-3 text-sm text-ink-muted">
           <span>{kanji.strokeCount} strokes</span>

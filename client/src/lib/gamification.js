@@ -42,6 +42,24 @@ export function weekDateKeys(now = new Date()) {
   return keys;
 }
 
+/** Monday-first week keys from the server's local-day string (YYYY-MM-DD). */
+export function weekDateKeysFromDay(day) {
+  if (!day) return [];
+  const [year, month, dayOfMonth] = day.split('-').map(Number);
+  const start = new Date(Date.UTC(year, month - 1, dayOfMonth));
+  const offset = (start.getUTCDay() + 6) % 7;
+  const keys = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(Date.UTC(year, month - 1, dayOfMonth - offset + i));
+    keys.push(
+      `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(
+        d.getUTCDate()
+      ).padStart(2, '0')}`
+    );
+  }
+  return keys;
+}
+
 /** Dot-grid day letters, Monday first (§7.1: "M T W T F S S"). */
 export const WEEKDAY_LETTERS = Object.freeze(['M', 'T', 'W', 'T', 'F', 'S', 'S']);
 

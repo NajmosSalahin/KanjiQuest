@@ -13,7 +13,9 @@ function hasSessionHint() {
 }
 
 export const useAuth = create((set) => ({
-  status: hasSessionHint() ? 'loading' : 'guest', // 'loading' | 'authed' | 'guest'
+  // 'offline' means the session hint exists but /users/me could not be
+  // reached (network error or server fault) — the user is not signed out.
+  status: hasSessionHint() ? 'loading' : 'guest', // 'loading' | 'authed' | 'guest' | 'offline'
   user: null,
   gamification: null,
 
@@ -39,8 +41,14 @@ export const useAuth = create((set) => ({
     try {
       const data = await api('/users/me');
       set({ status: 'authed', user: data.user, gamification: data.gamification });
-    } catch {
-      set({ status: 'guest', user: null, gamification: null });
+    } catch (err) {
+      // Only an explicit auth rejection signs the user out. A dropped
+      // connection or a 5xx must not destroy a valid session on reload.
+      if (err?.status === 401 || err?.status === 403) {
+        set({ status: 'guest', user: null, gamification: null });
+      } else {
+        set((state) => (state.user ? state : { status: 'offline' }));
+      }
     }
   },
 

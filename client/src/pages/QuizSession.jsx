@@ -7,7 +7,9 @@ import { api } from '../lib/api.js';
 import { useAuth } from '../stores/auth.js';
 import { useToast } from '../components/ui/Toast.jsx';
 import { Button } from '../components/ui/Button.jsx';
+import { LiveRegion } from '../components/ui/LiveRegion.jsx';
 import { Modal } from '../components/ui/Modal.jsx';
+import { ProgressBar } from '../components/ui/ProgressBar.jsx';
 import { Skeleton } from '../components/ui/Skeleton.jsx';
 import { MobileTabBar } from '../components/AppShell.jsx';
 import { OfflineBanner, useConnectivity } from '../components/OfflineStatus.jsx';
@@ -73,6 +75,7 @@ export default function QuizSession() {
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [celebration, setCelebration] = useState(null);
+  const [announcement, setAnnouncement] = useState('');
 
   // Per-question state.
   const [selectedId, setSelectedId] = useState(null);
@@ -147,6 +150,14 @@ export default function QuizSession() {
     unlock();
   }
 
+  /** Persist one answer verdict in the session-level live region. */
+  function announceAnswer(correct, correctText) {
+    const verdict = correct ? 'Correct' : 'Not quite';
+    const answer = !correct && correctText ? ` The answer is ${correctText}.` : '';
+    const number = Math.min(index + 1, sessionRef.current?.totalQuestions ?? index + 1);
+    setAnnouncement(`${verdict}.${answer} Question ${number}.`);
+  }
+
   function reportResult(data) {
     const xp = data?.xp;
     if (!xp) return;
@@ -206,6 +217,7 @@ export default function QuizSession() {
     setSummary(null);
     setEmptySprint(false);
     setCelebration(null);
+    setAnnouncement('');
     setSession(null);
     setQuestion(null);
     setIndex(0);
@@ -341,6 +353,10 @@ export default function QuizSession() {
       answeringRef.current = false;
       setSession(data.session);
 
+      const correctText =
+        question?.options?.find((option) => option.id === data.correctOptionId)?.text ?? null;
+      announceAnswer(data.correctOptionId === option.id, correctText);
+
       if (data.session.mode === 'sprint') {
         handleSprintTiming(data.session);
         const positive = data.timeDeltaMs > 0;
@@ -388,10 +404,14 @@ export default function QuizSession() {
 
       if (data.tapCorrect) {
         setTaps((current) => [...current, strokeId]);
-        if (!data.complete) feedback('tap');
+        if (!data.complete) {
+          feedback('tap');
+          setAnnouncement('Stroke correct.');
+        }
       } else {
         feedback('wrong');
         setWrongStrokeId(strokeId);
+        setAnnouncement('Wrong stroke. Try again.');
         clearTimeout(wrongTimerRef.current);
         wrongTimerRef.current = setTimeout(() => setWrongStrokeId(null), 220);
       }
@@ -405,6 +425,7 @@ export default function QuizSession() {
         setStrokeComplete(true);
         setStrokeOutcome(!!data.correct);
         feedback(data.correct ? 'correct' : 'wrong');
+        announceAnswer(!!data.correct);
         setSprintFlash(data.timeDeltaMs > 0 ? 'correct' : 'wrong');
         clearTimeout(flashTimerRef.current);
         flashTimerRef.current = setTimeout(() => setSprintFlash(null), 400);
@@ -423,6 +444,7 @@ export default function QuizSession() {
       setStrokeComplete(true);
       setStrokeOutcome(!!data.correct);
       feedback(data.correct ? 'correct' : 'wrong');
+      announceAnswer(!!data.correct);
       scheduleAdvance(data.nextQuestion, PRACTICE_FEEDBACK_MS, finalizePractice);
     } catch (err) {
       handleAnswerError(err);
@@ -442,6 +464,7 @@ export default function QuizSession() {
       setDrawingResult(data);
       if (data.complete) {
         feedback(data.correct ? 'correct' : 'wrong');
+        announceAnswer(!!data.correct);
         advanceRef.current = () => {
           advanceTimerRef.current = null;
           advanceRef.current = null;
@@ -697,21 +720,20 @@ export default function QuizSession() {
       <OfflineBanner />
 
       <main id="main" className="mx-auto w-full max-w-[640px] px-4 pb-28 pt-16 md:pt-24">
+        <h1 className="sr-only">{modeTitle} quiz session</h1>
+        <LiveRegion message={announcement} />
+
         {isSprint ? (
           <SprintTimer remainingMs={sprintLeft} flash={sprintFlash} />
         ) : (
-          <div
-            className="h-1 w-full overflow-hidden rounded-full bg-line-subtle"
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(progress)}
-          >
-            <div
-              className="h-full bg-vermillion transition-[width] duration-200 ease-out"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
+          <ProgressBar
+            label="Quiz progress"
+            value={progress}
+            max={100}
+            valueText={`Question ${Math.min(index + 1, totalQuestions || 1)} of ${
+              totalQuestions || 1
+            } — ${Math.round(progress)}% complete`}
+          />
         )}
 
         <div className="mt-8" data-testid="quiz-stage">

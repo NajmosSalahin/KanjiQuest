@@ -23,6 +23,7 @@ import { cn } from '../lib/cn.js';
 import { useAuth } from '../stores/auth.js';
 import { useToast } from '../components/ui/Toast.jsx';
 import { EmptyState } from '../components/ui/EmptyState.jsx';
+import { ErrorState } from '../components/ui/ErrorState.jsx';
 import { Skeleton } from '../components/ui/Skeleton.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { Avatar } from '../components/ui/Avatar.jsx';
@@ -32,6 +33,7 @@ import {
   formatToday,
   formatClock,
   weekDateKeys,
+  weekDateKeysFromDay,
   WEEKDAY_LETTERS,
   unlockToastMessage,
 } from '../lib/gamification.js';
@@ -69,7 +71,7 @@ function QuestIcon({ id, completed }) {
   );
 }
 
-function useQuestCountdown(queryClient) {
+function useQuestCountdown(queryClient, resetsAt) {
   const [now, setNow] = useState(() => new Date());
   const dayRef = useRef(now.toDateString());
 
@@ -86,9 +88,12 @@ function useQuestCountdown(queryClient) {
     }
   }, [now, queryClient]);
 
-  const next = new Date(now);
-  next.setHours(24, 0, 0, 0);
-  const minutes = Math.max(0, Math.ceil((next.getTime() - now.getTime()) / 60_000));
+  let target = resetsAt ? new Date(resetsAt) : null;
+  if (!target || Number.isNaN(target.getTime())) {
+    target = new Date(now);
+    target.setHours(24, 0, 0, 0);
+  }
+  const minutes = Math.max(0, Math.ceil((target.getTime() - now.getTime()) / 60_000));
   const hours = Math.floor(minutes / 60);
   return `${hours}h ${minutes % 60}m`;
 }
@@ -98,6 +103,7 @@ export default function Dashboard() {
   const queryClient = useQueryClient();
   const { push: toast } = useToast();
   const mergeGamification = useAuth((s) => s.mergeGamification);
+  const timezone = useAuth((s) => s.user?.timezone);
   const [bannerDismissed, setBannerDismissed] = useState(false);
 
   const profileQuery = useQuery({
@@ -143,10 +149,13 @@ export default function Dashboard() {
   const profile = profileQuery.data;
   const due = dueQuery.data;
   const loading = profileQuery.isLoading || dueQuery.isLoading || statsQuery.isLoading;
-  const gardenEmpty = !statsQuery.isLoading && (statsQuery.data?.total ?? 0) === 0;
-  const countdown = useQuestCountdown(queryClient);
+  const gardenEmpty = statsQuery.isSuccess && (statsQuery.data?.total ?? 0) === 0;
+  const countdown = useQuestCountdown(queryClient, questsQuery.data?.resetsAt);
 
-  const weekKeys = useMemo(() => weekDateKeys(), []);
+  const weekKeys = useMemo(
+    () => (profile?.date ? weekDateKeysFromDay(profile.date) : weekDateKeys()),
+    [profile?.date]
+  );
   const reviewsByDay = useMemo(() => {
     const map = new Map((profile?.week ?? []).map((slot) => [slot.date, slot.reviews]));
     return weekKeys.map((key) => map.get(key) ?? 0);
@@ -159,6 +168,22 @@ export default function Dashboard() {
         <Skeleton className="h-32 rounded-card" />
         <Skeleton className="h-24 rounded-card" />
         <Skeleton className="h-24 rounded-card" />
+      </div>
+    );
+  }
+
+  if (profileQuery.isError || !profile) {
+    return (
+      <div className="mx-auto flex w-full max-w-[720px] flex-col gap-4">
+        <div className="flex items-baseline justify-between">
+          <h1 className="font-display text-3xl font-semibold text-ink-primary">Today</h1>
+          <p className="text-sm text-ink-muted">{formatToday(new Date(), timezone)}</p>
+        </div>
+        <ErrorState
+          headline="Your garden could not be loaded"
+          description="We couldn't load your streak, goal, and achievements. Check your connection and try again."
+          onRetry={() => profileQuery.refetch()}
+        />
       </div>
     );
   }
@@ -176,7 +201,7 @@ export default function Dashboard() {
   const streak = profile.currentStreak ?? 0;
   const goalMet = profile.dailyXPProgress >= profile.dailyGoalXP;
   const dueTotal = due?.total ?? 0;
-  const nextReviewAt = formatClock(due?.nextDueAt);
+  const nextReviewAt = formatClock(due?.nextDueAt, timezone);
   const repair = profile.repair;
   const showRepairBanner = repair?.available && !bannerDismissed;
 
@@ -185,7 +210,7 @@ export default function Dashboard() {
       {/* Header row (§7.1) */}
       <div className="flex items-baseline justify-between">
         <h1 className="font-display text-3xl font-semibold text-ink-primary">Today</h1>
-        <p className="text-sm text-ink-muted">{formatToday(new Date())}</p>
+        <p className="text-sm text-ink-muted">{formatToday(new Date(), timezone)}</p>
       </div>
 
       {/* Streak repair banner (§11.4) */}
@@ -303,7 +328,17 @@ export default function Dashboard() {
       </section>
 
       {/* Due reviews card (§7.1) */}
-      {dueTotal > 0 ? (
+      {dueQuery.isError ? (
+        <section
+          aria-label="Due reviews"
+          className="flex items-center justify-between gap-3 rounded-card border border-line-subtle bg-surface p-6 shadow-sm"
+        >
+          <p className="text-sm text-ink-secondary">Due reviews are unavailable right now.</p>
+          <Button variant="ghost" size="md" onClick={() => dueQuery.refetch()}>
+            Retry
+          </Button>
+        </section>
+      ) : dueTotal > 0 ? (
         <section
           aria-label="Due reviews"
           className="flex items-center justify-between rounded-card border border-line-subtle bg-surface p-6 shadow-sm"
@@ -374,7 +409,7 @@ export default function Dashboard() {
                     <div className="flex items-start gap-3">
                       <QuestIcon id={quest.id} completed={quest.completed} />
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-3">
+                        <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                           <div className="min-w-0">
                             <p
                               className={cn(
@@ -386,7 +421,7 @@ export default function Dashboard() {
                             </p>
                             <p className="mt-0.5 text-xs text-ink-muted">{quest.description}</p>
                           </div>
-                          <div className="shrink-0 text-right">
+                          <div className="shrink-0 text-left sm:text-right">
                             {quest.completed ? (
                               <span className="inline-flex items-center gap-1 font-mono text-xs font-medium text-matcha">
                                 <CheckCircle2 size={14} aria-hidden="true" />+

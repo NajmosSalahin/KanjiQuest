@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Coins, Snowflake, Sparkles, Zap } from 'lucide-react';
+import { Coins, Snowflake, Sparkles, Zap } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { cn } from '../lib/cn.js';
 import { feedback } from '../lib/feedback.js';
@@ -142,13 +142,16 @@ export default function Store() {
   const equip = useMutation({
     mutationFn: ({ slot, itemId }) =>
       api('/gamification/store/equip', { method: 'POST', body: { slot, itemId } }),
-    onSuccess: (data) => {
+    onSuccess: (data, variables) => {
       mergeGamification({
         equippedTitle: data.equippedTitle,
         equippedFrame: data.equippedFrame,
       });
       queryClient.invalidateQueries({ queryKey: ['store'] });
-      toast({ message: 'Cosmetic updated.', tone: 'success' });
+      toast({
+        message: variables.itemId ? 'Cosmetic equipped.' : 'Cosmetic unequipped.',
+        tone: 'success',
+      });
     },
     onError: (err) => toast({ message: err.message, tone: 'info' }),
   });
@@ -245,7 +248,7 @@ export default function Store() {
                 </span>
                 {cosmetic && item.owned ? (
                   <Button
-                    variant={item.equipped ? 'ghost' : 'outline'}
+                    variant="outline"
                     onClick={() =>
                       equip.mutate({
                         slot: item.type,
@@ -253,14 +256,9 @@ export default function Store() {
                       })
                     }
                     disabled={equip.isPending}
+                    aria-label={`${item.equipped ? 'Unequip' : 'Equip'} ${item.name}`}
                   >
-                    {item.equipped ? (
-                      <>
-                        <Check size={14} aria-hidden="true" /> Equipped
-                      </>
-                    ) : (
-                      'Equip'
-                    )}
+                    {item.equipped ? 'Unequip' : 'Equip'}
                   </Button>
                 ) : (
                   <span

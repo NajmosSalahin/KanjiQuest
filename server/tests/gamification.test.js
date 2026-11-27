@@ -51,6 +51,8 @@ describe('GET /api/v1/gamification/profile', () => {
     const d = res.body.data;
     expect(d.dailyGoalXP).toBe(50);
     expect(d.currentStreak).toBe(0);
+    expect(d.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(d.timezone).toBe('UTC');
     expect(d.level).toBe(1);
     expect(d.title).toBe('Seedling');
     expect(d.week).toHaveLength(7);

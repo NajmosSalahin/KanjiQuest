@@ -275,6 +275,50 @@ describe('Profile (§7.8)', () => {
     expect(await screen.findByText('Avatar updated.')).toBeTruthy();
   });
 
+  it('rolls back an optimistic preference when the save fails', async () => {
+    const user = userEvent.setup();
+    const base = api.getMockImplementation();
+    let failPreferences;
+    api.mockImplementation((path, options = {}) => {
+      if (path === '/users/me/preferences' && options.method === 'PATCH') {
+        return new Promise((_, reject) => {
+          failPreferences = reject;
+        });
+      }
+      return base(path, options);
+    });
+    renderProfile('/profile?tab=settings');
+
+    const theme = await screen.findByLabelText('Theme');
+    await user.selectOptions(theme, 'dark');
+    await waitFor(() => expect(useAuth.getState().user.preferences.theme).toBe('dark'));
+
+    failPreferences(new Error('Save failed'));
+    await waitFor(() => expect(useAuth.getState().user.preferences.theme).toBe('auto'));
+    expect(await screen.findByText('Save failed')).toBeTruthy();
+  });
+
+  it('shows a retryable error inside the title picker when inventory fails', async () => {
+    const user = userEvent.setup();
+    const base = api.getMockImplementation();
+    let fail = true;
+    api.mockImplementation(async (path, options) => {
+      if (path === '/store/inventory' && fail) {
+        fail = false;
+        throw new Error('offline');
+      }
+      return base(path, options);
+    });
+    renderProfile();
+
+    await user.click(await screen.findByRole('button', { name: /The Diligent/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('Titles could not be loaded')).toBeTruthy();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Retry' }));
+    expect(await within(dialog).findByRole('button', { name: /Yama no Ue/ })).toBeTruthy();
+  });
+
   it('requires the exact display name before deleting the account', async () => {
     const user = userEvent.setup();
     renderProfile('/profile?tab=settings');

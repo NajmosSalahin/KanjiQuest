@@ -108,7 +108,9 @@ authRouter.post('/register', async (req, res, next) => {
       email,
       passwordHash,
       displayName,
-      timezone: timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'UTC',
+      // The browser sends its IANA zone at registration; API clients that omit
+      // it fall back to UTC rather than the server host's timezone.
+      timezone: timezone ?? 'UTC',
       // D20: explicit false opts brand-new accounts into the onboarding modal;
       // legacy documents without the field remain `undefined` (complete).
       preferences: { onboardingCompleted: false },

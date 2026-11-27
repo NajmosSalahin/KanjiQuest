@@ -1,46 +1,90 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const { mockApi } = vi.hoisted(() => ({ mockApi: vi.fn() }));
+vi.mock('../lib/api.js', () => ({ api: vi.fn() }));
 
-vi.mock('../lib/api.js', () => ({ api: mockApi, ApiError: class ApiError extends Error {} }));
+import { api } from '../lib/api.js';
+import { useAuth } from './auth.js';
 
-function clearHint() {
-  document.cookie = 'kg_session=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+const USER = { id: 'u1', displayName: 'Rina', timezone: 'Asia/Tokyo' };
+const GAMIFICATION = { totalXP: 120, currentStreak: 3, coins: 40 };
+
+function setSessionHint() {
+  document.cookie = 'kg_session=1; path=/';
 }
 
 beforeEach(() => {
-  vi.resetModules();
-  mockApi.mockReset();
-  clearHint();
+  api.mockReset();
+  document.cookie = 'kg_session=; Max-Age=0; path=/';
+  useAuth.setState({ status: 'guest', user: null, gamification: null });
 });
 
-describe('auth bootstrap (D28)', () => {
-  it('starts as guest and skips /users/me when no session hint exists', async () => {
-    const { useAuth } = await import('./auth.js');
+afterEach(() => {
+  document.cookie = 'kg_session=; Max-Age=0; path=/';
+});
 
-    expect(useAuth.getState().status).toBe('guest');
+describe('auth.hydrate()', () => {
+  it('treats a missing session hint as a guest without calling the API', async () => {
     await useAuth.getState().hydrate();
-
-    expect(mockApi).not.toHaveBeenCalled();
+    expect(api).not.toHaveBeenCalled();
     expect(useAuth.getState().status).toBe('guest');
   });
 
-  it('hydrates the session when the hint cookie is present', async () => {
-    document.cookie = 'kg_session=1; path=/';
-    mockApi.mockResolvedValue({
-      user: { id: 'user-1', displayName: 'Rina' },
-      gamification: { totalXP: 0 },
-    });
-    const { useAuth } = await import('./auth.js');
+  it('restores the session when /users/me succeeds', async () => {
+    setSessionHint();
+    api.mockResolvedValue({ user: USER, gamification: GAMIFICATION });
 
-    expect(useAuth.getState().status).toBe('loading');
     await useAuth.getState().hydrate();
 
-    expect(mockApi).toHaveBeenCalledWith('/users/me');
-    expect(useAuth.getState()).toMatchObject({
-      status: 'authed',
-      user: { id: 'user-1' },
-      gamification: { totalXP: 0 },
-    });
+    expect(api).toHaveBeenCalledWith('/users/me');
+    expect(useAuth.getState().status).toBe('authed');
+    expect(useAuth.getState().user).toEqual(USER);
+  });
+
+  it('signs out only on an explicit 401 or 403', async () => {
+    setSessionHint();
+    useAuth.setState({ status: 'loading' });
+    api.mockRejectedValueOnce(Object.assign(new Error('Unauthorized'), { status: 401 }));
+
+    await useAuth.getState().hydrate();
+    expect(useAuth.getState().status).toBe('guest');
+
+    setSessionHint();
+    useAuth.setState({ status: 'loading' });
+    api.mockRejectedValueOnce(Object.assign(new Error('Forbidden'), { status: 403 }));
+
+    await useAuth.getState().hydrate();
+    expect(useAuth.getState().status).toBe('guest');
+  });
+
+  it('keeps the session and reports offline for a network failure', async () => {
+    setSessionHint();
+    useAuth.setState({ status: 'loading' });
+    api.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    await useAuth.getState().hydrate();
+
+    expect(useAuth.getState().status).toBe('offline');
+    expect(useAuth.getState().user).toBeNull();
+  });
+
+  it('reports offline for a server fault', async () => {
+    setSessionHint();
+    useAuth.setState({ status: 'loading' });
+    api.mockRejectedValueOnce(Object.assign(new Error('Server error'), { status: 503 }));
+
+    await useAuth.getState().hydrate();
+
+    expect(useAuth.getState().status).toBe('offline');
+  });
+
+  it('never demotes an already-loaded user when a refresh fails', async () => {
+    useAuth.setState({ status: 'authed', user: USER, gamification: GAMIFICATION });
+    setSessionHint();
+    api.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    await useAuth.getState().hydrate();
+
+    expect(useAuth.getState().status).toBe('authed');
+    expect(useAuth.getState().user).toEqual(USER);
   });
 });

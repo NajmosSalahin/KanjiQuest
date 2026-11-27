@@ -145,7 +145,7 @@ describe('Kanji detail (§7.4) — missing data states', () => {
     expect(screen.getByLabelText('Play stroke animation')).toBeDefined();
     expect(screen.getByLabelText('Pause stroke animation')).toBeDefined();
     expect(screen.getByLabelText('Reset stroke animation')).toBeDefined();
-    expect(screen.getByLabelText('Toggle animation speed')).toBeDefined();
+    expect(screen.getByLabelText(/Toggle animation speed/)).toBeDefined();
     expect(screen.getByRole('button', { name: 'Add to review' })).toBeDefined();
   });
 

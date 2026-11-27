@@ -11,6 +11,8 @@ import { useAuth } from '../stores/auth.js';
 import { useOffline } from '../stores/offline.js';
 import { useToast } from '../components/ui/Toast.jsx';
 import { Button } from '../components/ui/Button.jsx';
+import { LiveRegion } from '../components/ui/LiveRegion.jsx';
+import { ProgressBar } from '../components/ui/ProgressBar.jsx';
 import { Skeleton } from '../components/ui/Skeleton.jsx';
 import { MobileTabBar } from '../components/AppShell.jsx';
 import { OfflineBanner, useOfflineSync } from '../components/OfflineStatus.jsx';
@@ -38,6 +40,15 @@ const SHORTCUTS = [
   { keys: 'X', label: 'Suspend for 7 days' },
   { keys: '?', label: 'Toggle this help' },
 ];
+
+/** Screen-reader copy for the revealed card back. */
+function cardAnnouncement(card) {
+  if (!card) return '';
+  const parts = [card.character, (card.meanings ?? []).join(', ')];
+  if (card.readingsOn?.length) parts.push(`On: ${card.readingsOn.join(', ')}`);
+  if (card.readingsKun?.length) parts.push(`Kun: ${card.readingsKun.join(', ')}`);
+  return `Answer revealed. ${parts.filter(Boolean).join('. ')}`;
+}
 
 const RATING_BUTTONS = [
   {
@@ -228,12 +239,15 @@ export default function Review() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [undoView, setUndoView] = useState(null); // { rating } shown on banner
   const [celebration, setCelebration] = useState(null); // §11.2/§11.4, shown on summary
+  const [announcement, setAnnouncement] = useState('');
   const undoRef = useRef(null); // { snapshot, cardId } while the window is open
   const undoTimerRef = useRef(null);
+  const keyboardRef = useRef(null);
 
   async function loadDue() {
     setSession(undefined);
     setRevealed(false);
+    setAnnouncement('');
     try {
       // D24: pending offline ratings land before the next queue is fetched.
       if (userId && online) {
@@ -269,6 +283,13 @@ export default function Review() {
     setUndoView(null);
   }
 
+  /** Reveal the answer and announce its text to assistive technology. */
+  function reveal() {
+    if (!session || session.phase !== 'session' || revealed || session.queue.length === 0) return;
+    setRevealed(true);
+    setAnnouncement(cardAnnouncement(session.queue[0]));
+  }
+
   function openUndo(snapshot, cardId, rating, queuedEventId = null) {
     undoRef.current = { snapshot, cardId, queuedEventId };
     setUndoView({ rating, queued: Boolean(queuedEventId) });
@@ -288,6 +309,7 @@ export default function Review() {
           setPending(await pendingCount(userId).catch(() => 0));
           setSession(entry.snapshot); // local compensating restore (§6.5)
           setRevealed(false);
+          setAnnouncement('Rating undone.');
           feedback('undo');
           return;
         }
@@ -304,6 +326,7 @@ export default function Review() {
       queryClient.invalidateQueries({ queryKey: ['progress', 'stats'] });
       setSession(entry.snapshot); // compensating restore (§6.5)
       setRevealed(false);
+      setAnnouncement('Rating undone.');
       feedback('undo');
     } catch (err) {
       push({ message: err.message, tone: 'info' });
@@ -457,6 +480,7 @@ export default function Review() {
         phase: prev.queue.length === 1 ? 'summary' : 'session',
       }));
       setRevealed(false);
+      setAnnouncement(`Rated ${RATING_LABELS[rating]}.`);
       openUndo(snapshot, card.id, rating, queued ? eventId : null);
     }, 220);
   }
@@ -515,9 +539,25 @@ export default function Review() {
     }
   }
 
-  // Keyboard controls (§7.2). Re-registered every render for fresh closures.
+  // Keyboard controls (§7.2). Registered once; the ref carries fresh closures.
+  keyboardRef.current = {
+    session,
+    revealed,
+    submitting,
+    undoRef,
+    setHelpOpen,
+    clearUndo,
+    rate,
+    performUndo,
+    skip,
+    suspend,
+    reveal,
+  };
+
   useEffect(() => {
     function onKeyDown(event) {
+      const handlers = keyboardRef.current;
+      if (!handlers) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target;
       if (
@@ -526,50 +566,54 @@ export default function Review() {
       ) {
         return;
       }
-      if (!session || session.phase === 'error') return;
+      if (!handlers.session || handlers.session.phase === 'error') return;
 
       const key = event.key;
       if (key === '?') {
-        setHelpOpen((open) => !open);
+        handlers.setHelpOpen((open) => !open);
         return;
       }
       if (key === 'Escape') {
-        setHelpOpen(false);
+        handlers.setHelpOpen(false);
         return;
       }
 
       // Any other key discards a pending undo (§7.2).
-      if (undoRef.current && key.toLowerCase() !== 'u') clearUndo();
+      if (handlers.undoRef.current && key.toLowerCase() !== 'u') handlers.clearUndo();
 
-      if (session.phase === 'session') {
+      if (handlers.session.phase === 'session') {
         if (key === ' ' || event.code === 'Space') {
           event.preventDefault();
-          if (!revealed) setRevealed(true);
+          if (!handlers.revealed) handlers.reveal();
           return;
         }
-        if (key >= '1' && key <= '4' && revealed && !submitting) {
-          rate(Number(key) - 1);
+        if (key >= '1' && key <= '4' && handlers.revealed && !handlers.submitting) {
+          handlers.rate(Number(key) - 1);
           return;
         }
-        if (key.toLowerCase() === 'u' && undoRef.current) {
-          performUndo();
+        if (key.toLowerCase() === 'u' && handlers.undoRef.current) {
+          handlers.performUndo();
           return;
         }
         if (key.toLowerCase() === 's') {
-          skip();
+          handlers.skip();
           return;
         }
         if (key.toLowerCase() === 'x') {
-          suspend();
+          handlers.suspend();
           return;
         }
-      } else if (session.phase === 'summary' && key.toLowerCase() === 'u' && undoRef.current) {
-        performUndo();
+      } else if (
+        handlers.session.phase === 'summary' &&
+        key.toLowerCase() === 'u' &&
+        handlers.undoRef.current
+      ) {
+        handlers.performUndo();
       }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  });
+  }, []);
 
   /* ---------------------------------------------------------------- render */
 
@@ -645,19 +689,20 @@ export default function Review() {
       <OfflineBanner />
 
       <main id="main" className="mx-auto w-full max-w-[640px] px-4 pb-28 pt-16 md:pt-24">
+        {session.phase === 'session' ? <h1 className="sr-only">Review session</h1> : null}
+        <LiveRegion message={announcement} />
+
         {/* Progress bar (§7.2): 4px, subtle bg, vermillion fill */}
-        <div
-          className="h-1 w-full overflow-hidden rounded-full bg-line-subtle"
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(progress)}
-        >
-          <div
-            className="h-full bg-vermillion transition-[width] duration-200 ease-out"
-            style={{ width: `${progress}%` }}
-          />
-        </div>
+        <ProgressBar
+          label="Review progress"
+          value={progress}
+          max={100}
+          valueText={
+            session.phase === 'session' && counter
+              ? `${counter} — ${Math.round(progress)}% complete`
+              : `${Math.round(progress)}% complete`
+          }
+        />
 
         {session.phase === 'empty' ? (
           <div className="mt-8 flex flex-col items-center gap-4 rounded-card border border-line-subtle bg-surface p-10 text-center shadow-sm">
@@ -680,7 +725,7 @@ export default function Review() {
             pressed={pressed}
             submitting={submitting}
             furiganaOn={furiganaMode}
-            onReveal={() => setRevealed(true)}
+            onReveal={reveal}
             onRate={rate}
           />
         ) : null}
@@ -832,6 +877,20 @@ function TopBar({ onBack, counter, helpOpen, setHelpOpen }) {
 function CardStage({ card, revealed, pressed, submitting, furiganaOn, onReveal, onRate }) {
   const reading = card.readingsKun?.[0] ?? card.readingsOn?.[0] ?? null;
   const example = card.exampleWords?.[0] ?? null;
+  const revealRef = useRef(null);
+  const firstRatingRef = useRef(null);
+  const previousCardRef = useRef(card.id);
+
+  // Focus follows the state change: reveal -> first rating; rate/skip -> the
+  // next card's Show answer button.
+  useEffect(() => {
+    if (revealed) {
+      firstRatingRef.current?.focus();
+    } else if (previousCardRef.current !== card.id) {
+      revealRef.current?.focus();
+    }
+    previousCardRef.current = card.id;
+  }, [revealed, card.id]);
 
   return (
     <section className="mt-8" data-testid="review-card">
@@ -880,9 +939,10 @@ function CardStage({ card, revealed, pressed, submitting, furiganaOn, onReveal, 
 
           {/* Rating buttons: 8px gap row desktop, 2×2 mobile, 220ms fill */}
           <div className="mt-5 grid grid-cols-2 gap-2 md:grid-cols-4">
-            {RATING_BUTTONS.map((button) => (
+            {RATING_BUTTONS.map((button, index) => (
               <button
                 key={button.value}
+                ref={index === 0 ? firstRatingRef : undefined}
                 type="button"
                 aria-label={button.label}
                 disabled={submitting || pressed !== null}
@@ -946,7 +1006,12 @@ function CardStage({ card, revealed, pressed, submitting, furiganaOn, onReveal, 
             )}
           </div>
 
-          <Button size="block" className="mt-5 md:mx-auto md:block md:w-80" onClick={onReveal}>
+          <Button
+            ref={revealRef}
+            size="block"
+            className="mt-5 md:mx-auto md:block md:w-80"
+            onClick={onReveal}
+          >
             Show answer
           </Button>
         </div>

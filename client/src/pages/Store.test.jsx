@@ -152,11 +152,11 @@ describe('Store (§7.10)', () => {
     expect(screen.getByText('Streak freeze')).toBeTruthy();
     expect(screen.getByText('0 of 2 held')).toBeTruthy();
     expect(screen.getByText('Owned')).toBeTruthy();
-    expect(screen.getAllByText('Equipped').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole('button', { name: 'Unequip Sakura' })).toBeTruthy();
 
     const sakura = screen.getByText('Sakura').closest('article');
     expect(within(sakura).getByText('桜')).toBeTruthy();
-    expect(within(sakura).getByRole('button', { name: /Equipped/ })).toBeTruthy();
+    expect(within(sakura).getByRole('button', { name: 'Unequip Sakura' })).toBeTruthy();
   });
 
   it('confirms a purchase, deducts coins, and toasts the result', async () => {
@@ -188,7 +188,7 @@ describe('Store (§7.10)', () => {
 
     await screen.findByRole('heading', { name: 'Store' });
     const card = screen.getByText('The Diligent').closest('article');
-    await user.click(within(card).getByRole('button', { name: 'Equip' }));
+    await user.click(within(card).getByRole('button', { name: 'Equip The Diligent' }));
 
     await waitFor(() =>
       expect(api).toHaveBeenCalledWith('/gamification/store/equip', {
@@ -197,6 +197,29 @@ describe('Store (§7.10)', () => {
       })
     );
     expect(useAuth.getState().gamification.equippedTitle).toBe('title-diligent');
-    expect(await screen.findByText('Cosmetic updated.')).toBeTruthy();
+    expect(await screen.findByText('Cosmetic equipped.')).toBeTruthy();
+  });
+
+  it('unequips an owned cosmetic with an explicit action', async () => {
+    const user = userEvent.setup();
+    api.mockImplementation(async (path, options = {}) => {
+      if (path === '/store/items') return STORE;
+      if (path === '/gamification/store/equip' && options.method === 'POST') {
+        return { equippedTitle: null, equippedFrame: null };
+      }
+      throw new Error(`unexpected api path: ${path}`);
+    });
+    renderStore();
+
+    await screen.findByRole('heading', { name: 'Store' });
+    await user.click(screen.getByRole('button', { name: 'Unequip Sakura' }));
+
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith('/gamification/store/equip', {
+        method: 'POST',
+        body: { slot: 'frame', itemId: null },
+      })
+    );
+    expect(await screen.findByText('Cosmetic unequipped.')).toBeTruthy();
   });
 });

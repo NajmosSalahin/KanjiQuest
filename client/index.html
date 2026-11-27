@@ -51,7 +51,7 @@
     <script>
       // Apply stored theme before first paint (settings ship in Phase 8).
       try {
-        var t = localStorage.getItem('kg-theme');
+        var t = localStorage.getItem('kg_theme');
         if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
           document.documentElement.dataset.theme = 'dark';
         }

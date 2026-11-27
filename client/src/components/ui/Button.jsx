@@ -1,3 +1,4 @@
+import { forwardRef } from 'react';
 import { cn } from '../../lib/cn.js';
 
 const variants = {
@@ -21,9 +22,13 @@ const sizes = {
 /**
  * Button — §3.4 radius 6px, weight 500, no pill shapes.
  */
-export function Button({ variant = 'primary', size = 'md', className, type = 'button', ...props }) {
+export const Button = forwardRef(function Button(
+  { variant = 'primary', size = 'md', className, type = 'button', ...props },
+  ref
+) {
   return (
     <button
+      ref={ref}
       type={type}
       className={cn(
         'inline-flex items-center justify-center gap-2 rounded-control text-sm font-medium',
@@ -36,4 +41,4 @@ export function Button({ variant = 'primary', size = 'md', className, type = 'bu
       {...props}
     />
   );
-}
+});

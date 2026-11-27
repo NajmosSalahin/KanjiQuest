@@ -50,12 +50,12 @@ export function DrawingQuestion({
         </p>
       </div>
 
-      <p
+      <h2
         id="quiz-question"
         className="mt-4 text-center text-sm uppercase tracking-[0.12em] text-ink-secondary"
       >
         {question.question}
-      </p>
+      </h2>
 
       <div className="mt-4">
         <DrawingCanvas

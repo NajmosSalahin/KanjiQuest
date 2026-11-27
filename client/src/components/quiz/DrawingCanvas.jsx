@@ -56,6 +56,21 @@ function drawStroke(ctx, points) {
   ctx.restore();
 }
 
+function drawCursor(ctx, point) {
+  if (!point) return;
+  ctx.save();
+  ctx.strokeStyle = cssVar('--accent-vermillion', '#c1432e');
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(point.x, point.y, 7, 0, Math.PI * 2);
+  ctx.moveTo(point.x - 11, point.y);
+  ctx.lineTo(point.x + 11, point.y);
+  ctx.moveTo(point.x, point.y - 11);
+  ctx.lineTo(point.x, point.y + 11);
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function DrawingCanvas({
   strokes,
   onChange,
@@ -68,13 +83,22 @@ export function DrawingCanvas({
   const currentRef = useRef(null);
   const drawingRef = useRef(false);
   const [current, setCurrent] = useState(null);
+  const keyboardPointRef = useRef({ x: SIZE / 2, y: SIZE / 2 });
+  const keyboardStrokeRef = useRef([]);
+  const keyboardDrawingRef = useRef(false);
+  const [keyboardPoint, setKeyboardPoint] = useState({ x: SIZE / 2, y: SIZE / 2 });
+  const [keyboardActive, setKeyboardActive] = useState(false);
 
   strokesRef.current = strokes;
 
   useEffect(() => {
     currentRef.current = null;
     drawingRef.current = false;
+    keyboardDrawingRef.current = false;
+    keyboardStrokeRef.current = [];
     setCurrent(null);
+    setKeyboardPoint({ x: SIZE / 2, y: SIZE / 2 });
+    keyboardPointRef.current = { x: SIZE / 2, y: SIZE / 2 };
   }, [clearKey]);
 
   useEffect(() => {
@@ -86,7 +110,8 @@ export function DrawingCanvas({
     drawGrid(ctx);
     for (const stroke of strokes) drawStroke(ctx, stroke);
     if (current) drawStroke(ctx, current);
-  }, [strokes, current, clearKey]);
+    if (keyboardActive && !disabled) drawCursor(ctx, keyboardPoint);
+  }, [strokes, current, clearKey, keyboardActive, keyboardPoint, disabled]);
 
   function pointFromEvent(event) {
     const canvas = canvasRef.current;
@@ -132,9 +157,61 @@ export function DrawingCanvas({
     if (points.length > 0) onChange([...strokesRef.current, points]);
   }
 
+  function commitKeyboardStroke() {
+    const points = keyboardStrokeRef.current;
+    keyboardDrawingRef.current = false;
+    keyboardStrokeRef.current = [];
+    setCurrent(null);
+    if (points.length > 0) onChange([...strokesRef.current, points]);
+  }
+
+  function onKeyDown(event) {
+    if (disabled) return;
+    const point = keyboardPointRef.current;
+    const step = event.shiftKey ? 2 : 10;
+    let next = null;
+
+    if (event.key === 'ArrowLeft') next = { ...point, x: Math.max(0, point.x - step) };
+    else if (event.key === 'ArrowRight') next = { ...point, x: Math.min(SIZE, point.x + step) };
+    else if (event.key === 'ArrowUp') next = { ...point, y: Math.max(0, point.y - step) };
+    else if (event.key === 'ArrowDown') next = { ...point, y: Math.min(SIZE, point.y + step) };
+
+    if (next) {
+      event.preventDefault();
+      keyboardPointRef.current = next;
+      setKeyboardPoint(next);
+      if (keyboardDrawingRef.current) {
+        const points = [...keyboardStrokeRef.current, next];
+        keyboardStrokeRef.current = points;
+        setCurrent(points);
+      }
+      return;
+    }
+
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      if (!keyboardDrawingRef.current) {
+        keyboardDrawingRef.current = true;
+        keyboardStrokeRef.current = [{ ...point }];
+        setCurrent([{ ...point }]);
+      } else {
+        commitKeyboardStroke();
+      }
+      return;
+    }
+
+    if (event.key === 'Backspace' && keyboardDrawingRef.current) {
+      event.preventDefault();
+      const points = keyboardStrokeRef.current.slice(0, -1);
+      keyboardStrokeRef.current = points;
+      setCurrent(points.length > 0 ? points : null);
+      if (points.length === 0) keyboardDrawingRef.current = false;
+    }
+  }
+
   return (
     <div
-      className="relative mx-auto w-full max-w-[300px] overflow-hidden rounded-control border border-line-subtle bg-surface"
+      className="relative mx-auto w-full max-w-[300px] overflow-hidden rounded-control border border-line-subtle bg-surface focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus"
       style={{ aspectRatio: '1 / 1' }}
     >
       <canvas
@@ -142,16 +219,26 @@ export function DrawingCanvas({
         width={SIZE}
         height={SIZE}
         data-testid="drawing-canvas"
-        role="img"
+        role="application"
+        aria-roledescription="drawing canvas"
         aria-label="Drawing canvas. Draw the kanji from memory, then check your drawing."
-        className="block h-full w-full touch-none"
+        aria-describedby="drawing-keyboard-help"
+        tabIndex={disabled ? -1 : 0}
+        className="block h-full w-full touch-none focus-visible:outline-none"
         style={{ cursor: disabled ? 'default' : 'crosshair' }}
         onPointerDown={start}
         onPointerMove={move}
         onPointerUp={finish}
         onPointerCancel={finish}
         onPointerLeave={finish}
+        onKeyDown={onKeyDown}
+        onFocus={() => setKeyboardActive(true)}
+        onBlur={() => setKeyboardActive(false)}
       />
+      <p id="drawing-keyboard-help" className="sr-only">
+        Keyboard controls: use the arrow keys to move the pen, press Enter or Space to start and
+        finish a stroke, and Backspace to remove the last point.
+      </p>
       {overlay?.length ? (
         <svg
           viewBox="0 0 109 109"
